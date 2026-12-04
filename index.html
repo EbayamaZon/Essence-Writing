@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#4f46e5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Notebook">
-<title>Word Notebook</title>
+<meta name="apple-mobile-web-app-title" content="Essence Writing">
+<title>Essence Writing</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -83,7 +83,7 @@
     <header>
       <h1 class="brand">
         <img src="icon.svg" width="32" height="32" alt="">
-        Word Notebook
+        Essence Writing
       </h1>
       <button class="primary" id="btnNew">+ New entry</button>
     </header>
@@ -163,7 +163,7 @@
     <input type="text" id="sOwner" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="your-github-username">
 
     <label for="sRepo">Data repository name</label>
-    <input type="text" id="sRepo" autocomplete="off" autocapitalize="off" spellcheck="false" value="word-notebook-data">
+    <input type="text" id="sRepo" autocomplete="off" autocapitalize="off" spellcheck="false" value="Essence-Writing-Data">
 
     <label for="sToken">Access token</label>
     <input type="password" id="sToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_...">
@@ -487,7 +487,7 @@
   function openSettings() {
     var cfg = getCfg();
     $("sOwner").value = cfg ? cfg.owner : "";
-    $("sRepo").value = cfg ? cfg.repo : "word-notebook-data";
+    $("sRepo").value = cfg ? cfg.repo : "Essence-Writing-Data";
     $("sToken").value = cfg ? cfg.token : "";
     $("btnDisconnect").classList.toggle("hidden", !cfg);
     $("settingsMsg").textContent = ""; $("settingsMsg").className = "msg";
@@ -519,6 +519,8 @@
   });
 
   /* ---------- Export / import ---------- */
+  // File name like "Essence Writing_261204"
+  function fileBase() { return "Essence Writing_" + today().slice(2).replace(/-/g, ""); }
   function download(content, type, filename) {
     var blob = new Blob([content], { type: type });
     var a = document.createElement("a");
@@ -528,7 +530,7 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
   $("btnExport").addEventListener("click", function () {
-    download(JSON.stringify(entries, null, 2), "application/json", "word-notebook-backup-" + today() + ".json");
+    download(JSON.stringify(entries, null, 2), "application/json", fileBase() + ".json");
   });
   $("btnExcel").addEventListener("click", function () {
     var list = visible();
@@ -545,7 +547,7 @@
       rows.push([e.date, e.topic, e.t100, e.t50, e.t25, STATUS[statusOf(e)]]);
     });
     var csv = rows.map(function (r) { return r.map(cell).join(","); }).join("\r\n");
-    download("﻿" + csv, "text/csv;charset=utf-8", "word-notebook-" + today() + ".csv");
+    download("﻿" + csv, "text/csv;charset=utf-8", fileBase() + ".csv");
   });
   $("btnImport").addEventListener("click", function () { $("fileImport").click(); });
   $("fileImport").addEventListener("change", function () {
@@ -562,7 +564,7 @@
         var changed = before !== JSON.stringify(entries);
         toast(changed ? "Imported. " + visible().length + " entries (was " + countBefore + ")" : "Nothing new to import");
         if (changed) scheduleSync();
-      } catch (e) { alert("This file is not a valid Word Notebook backup."); }
+      } catch (e) { alert("This file is not a valid Essence Writing backup."); }
     };
     r.readAsText(f);
     this.value = "";

@@ -1,6 +1,6 @@
 {
-  "name": "Word Notebook",
-  "short_name": "Notebook",
+  "name": "Essence Writing",
+  "short_name": "Essence Writing",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
