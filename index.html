@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Notebook">
+<title>Word Notebook</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root {
+    --bg: #f5f5f4; --card: #ffffff; --text: #1c1917; --muted: #78716c;
+    --line: #e7e5e4; --accent: #1f2937; --ok: #15803d; --bad: #dc2626; --warn: #b45309;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18181b; --card: #232327; --text: #f4f4f5; --muted: #a1a1aa;
+            --line: #3f3f46; --accent: #e4e4e7; --ok: #4ade80; --bad: #f87171; --warn: #fbbf24; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.5 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px 48px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 19px; margin: 0; }
+  h1.brand { display: flex; align-items: center; gap: 10px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+           padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  button.danger { color: var(--bad); }
+  button.link { border: none; background: none; padding: 0; color: inherit; text-decoration: underline; font-size: inherit; }
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: .5; cursor: default; }
+  input, textarea, select { font: inherit; color: var(--text); background: var(--card); width: 100%;
+                    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  textarea { resize: vertical; min-height: 110px; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  label { display: block; font-weight: 600; margin: 18px 0 6px; }
+  .count { font-size: 14px; margin-top: 4px; color: var(--ok); }
+  .count.bad { color: var(--bad); font-weight: 600; }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; }
+  .item:hover { border-color: var(--muted); }
+  .item .date { font-size: 13px; color: var(--muted); }
+  .item .topic { font-weight: 600; margin-top: 2px; word-break: break-word; }
+  .item .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .badge { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .badge.draft { background: rgba(245,158,11,.18); color: #b45309; }
+  .badge.final { background: rgba(22,163,74,.18); color: #15803d; }
+  @media (prefers-color-scheme: dark) { .badge.draft { color: #fbbf24; } .badge.final { color: #4ade80; } }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  .toolbar input { flex: 1; min-width: 160px; }
+  .actions { display: flex; gap: 8px; margin-top: 24px; flex-wrap: wrap; }
+  .actions .spacer { flex: 1; }
+  .foot { display: flex; gap: 8px; margin-top: 28px; flex-wrap: wrap; font-size: 14px; }
+  .foot button { font-size: 14px; padding: 6px 10px; }
+  .syncbar { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-top: -6px; }
+  .syncbar .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .syncbar.ok .dot { background: var(--ok); }
+  .syncbar.bad .dot { background: var(--bad); } .syncbar.bad { color: var(--bad); }
+  .syncbar.warn .dot { background: var(--warn); }
+  .syncbar .spacer { flex: 1; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--accent);
+           color: var(--bg); padding: 10px 18px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .hidden { display: none !important; }
+  .hint { font-size: 13px; color: var(--muted); }
+  .msg { margin-top: 14px; font-size: 14px; }
+  .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HOME -->
+  <section id="home">
+    <header>
+      <h1 class="brand">
+        <img src="icon.svg" width="32" height="32" alt="">
+        Word Notebook
+      </h1>
+      <button class="primary" id="btnNew">+ New entry</button>
+    </header>
+    <div class="syncbar" id="syncbar">
+      <span class="dot"></span><span id="syncText">Sync is off.</span>
+      <span class="spacer"></span>
+      <button class="link" id="btnSyncNow">Sync now</button>
+      <button class="link" id="btnSyncSettings">Sync settings</button>
+    </div>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search topic or text">
+    </div>
+    <div class="list" id="list"></div>
+    <div class="foot">
+      <button id="btnExcel">Export to Excel (CSV)</button>
+      <button id="btnExport">Export backup</button>
+      <button id="btnImport">Import backup</button>
+      <input type="file" id="fileImport" accept=".json,application/json" class="hidden">
+    </div>
+    <p class="hint">Entries are kept on this device and work offline. With sync turned on, they are also saved to your private GitHub repository and shared with your other devices.</p>
+  </section>
+
+  <!-- EDITOR -->
+  <section id="editor" class="hidden">
+    <header>
+      <button id="btnBack">&larr; Home</button>
+      <span class="hint" id="editState"></span>
+    </header>
+
+    <div class="two">
+      <div>
+        <label for="fDate">Date</label>
+        <input type="date" id="fDate">
+      </div>
+      <div>
+        <label for="fStatus">Status</label>
+        <select id="fStatus">
+          <option value="draft">Draft</option>
+          <option value="final">Final</option>
+        </select>
+      </div>
+    </div>
+
+    <label for="fTopic">Topic</label>
+    <input type="text" id="fTopic" placeholder="Write the topic">
+
+    <label for="f100">100 words</label>
+    <textarea id="f100" rows="7"></textarea>
+    <div class="count" id="c100"></div>
+
+    <label for="f50">50 words</label>
+    <textarea id="f50" rows="5"></textarea>
+    <div class="count" id="c50"></div>
+
+    <label for="f25">25 words</label>
+    <textarea id="f25" rows="3"></textarea>
+    <div class="count" id="c25"></div>
+
+    <div class="actions">
+      <button class="primary" id="btnSave">Save</button>
+      <button id="btnSaveNew">Save &amp; new</button>
+      <span class="spacer"></span>
+      <button class="danger hidden" id="btnDelete">Delete</button>
+    </div>
+    <p class="hint">Tip: Ctrl+S saves. Counter turns red when you are more than 10% away from the target.</p>
+  </section>
+
+  <!-- SYNC SETTINGS -->
+  <section id="settings" class="hidden">
+    <header>
+      <button id="btnSettingsBack">&larr; Home</button>
+      <h2>Sync settings</h2>
+    </header>
+    <p class="hint">Entries are saved to a file called entries.json in a private GitHub repository. Do this once on each device.</p>
+
+    <label for="sOwner">GitHub username</label>
+    <input type="text" id="sOwner" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="your-github-username">
+
+    <label for="sRepo">Data repository name</label>
+    <input type="text" id="sRepo" autocomplete="off" autocapitalize="off" spellcheck="false" value="word-notebook-data">
+
+    <label for="sToken">Access token</label>
+    <input type="password" id="sToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_...">
+    <p class="hint">The token is stored only in this browser on this device.</p>
+
+    <div class="actions">
+      <button class="primary" id="btnConnect">Connect and sync</button>
+      <span class="spacer"></span>
+      <button class="danger hidden" id="btnDisconnect">Turn off sync on this device</button>
+    </div>
+    <div class="msg" id="settingsMsg"></div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var KEY = "wordNotebook.entries.v1";
+  var CFG_KEY = "wordNotebook.sync.v1";
+  var LAST_KEY = "wordNotebook.lastSync.v1";
+  var FILE = "entries.json";
+  var LIMITS = [100, 50, 25];
+  var STATUS = { draft: "Draft", final: "Final" };
+  var entries = load();
+  var currentId = null;
+  var dirty = false;
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- Storage ---------- */
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY)) || []; }
+    catch (e) { return []; }
+  }
+  function persist() {
+    try { localStorage.setItem(KEY, JSON.stringify(entries)); return true; }
+    catch (e) { alert("Could not save in this browser. Please use Export backup to keep your data."); return false; }
+  }
+  function visible() { return entries.filter(function (e) { return !e.deleted; }); }
+
+  /* ---------- Helpers ---------- */
+  function today() {
+    var d = new Date();
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    return d.toISOString().slice(0, 10);
+  }
+  function words(text) {
+    var t = (text || "").trim();
+    return t ? t.split(/\s+/).length : 0;
+  }
+  function statusOf(e) { return e && e.status === "final" ? "final" : "draft"; }
+  function inRange(n, target) { return n >= target * 0.9 && n <= target * 1.1; }
+  function fmtDate(iso) {
+    if (!iso) return "";
+    var p = iso.split("-");
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return d.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
+  }
+  function fmtTime(ms) {
+    var d = new Date(ms), now = new Date();
+    var t = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + t;
+  }
+  function toast(msg) {
+    var t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, 1800);
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function showView(name) {
+    ["home", "editor", "settings"].forEach(function (v) { $(v).classList.toggle("hidden", v !== name); });
+    window.scrollTo(0, 0);
+  }
+  function currentView() {
+    return ["home", "editor", "settings"].filter(function (v) { return !$(v).classList.contains("hidden"); })[0];
+  }
+
+  /* ---------- Home ---------- */
+  function renderList() {
+    var q = $("search").value.trim().toLowerCase();
+    var all = visible();
+    var list = all.slice().sort(function (a, b) {
+      return (b.date || "").localeCompare(a.date || "") || (b.updated || 0) - (a.updated || 0);
+    }).filter(function (e) {
+      if (!q) return true;
+      return [e.topic, e.t100, e.t50, e.t25].join(" ").toLowerCase().indexOf(q) !== -1;
+    });
+    if (!list.length) {
+      $("list").innerHTML = '<div class="empty">' + (all.length ? "No matching entries." : "No entries yet. Tap \"+ New entry\" to start.") + "</div>";
+      return;
+    }
+    $("list").innerHTML = list.map(function (e) {
+      return '<div class="item" data-id="' + esc(e.id) + '">' +
+        '<div class="row"><div class="date">' + esc(fmtDate(e.date)) + "</div>" +
+        '<span class="badge ' + statusOf(e) + '">' + STATUS[statusOf(e)] + "</span></div>" +
+        '<div class="topic">' + (e.topic ? esc(e.topic) : "<em>(no topic)</em>") + "</div></div>";
+    }).join("");
+  }
+  $("list").addEventListener("click", function (ev) {
+    var item = ev.target.closest(".item");
+    if (item) openEditor(item.getAttribute("data-id"));
+  });
+  $("search").addEventListener("input", renderList);
+  $("btnNew").addEventListener("click", function () { openEditor(null); });
+
+  /* ---------- Editor ---------- */
+  function updateCount(L) {
+    var n = words($("f" + L).value);
+    var lo = Math.ceil(L * 0.9), hi = Math.floor(L * 1.1);
+    var el = $("c" + L);
+    el.textContent = n + " / " + L + " words (aim for " + lo + " to " + hi + ")";
+    el.classList.toggle("bad", !inRange(n, L));
+  }
+  function openEditor(id) {
+    currentId = id;
+    var e = id ? entries.find(function (x) { return x.id === id && !x.deleted; }) : null;
+    if (id && !e) { toast("This entry was deleted"); goHome(true); return; }
+    $("fDate").value = e ? e.date : today();
+    $("fTopic").value = e ? e.topic : "";
+    $("fStatus").value = statusOf(e);
+    LIMITS.forEach(function (L) { $("f" + L).value = e ? (e["t" + L] || "") : ""; updateCount(L); });
+    $("btnDelete").classList.toggle("hidden", !e);
+    $("editState").textContent = e ? "Editing entry" : "New entry";
+    dirty = false;
+    showView("editor");
+    if (!e) $("fTopic").focus();
+  }
+  function goHome(force) {
+    if (!force && dirty && !confirm("You have unsaved changes. Leave without saving?")) return;
+    dirty = false;
+    showView("home");
+    renderList();
+  }
+  function save() {
+    if (!$("fDate").value) $("fDate").value = today();
+    var data = {
+      date: $("fDate").value,
+      topic: $("fTopic").value.trim(),
+      status: $("fStatus").value,
+      t100: $("f100").value, t50: $("f50").value, t25: $("f25").value,
+      deleted: false,
+      updated: Date.now()
+    };
+    var i = currentId ? entries.findIndex(function (x) { return x.id === currentId; }) : -1;
+    if (i !== -1) {
+      data.id = currentId;
+      data.created = entries[i].created || data.updated;
+      entries[i] = data;
+    } else {
+      data.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      data.created = data.updated;
+      entries.push(data);
+      currentId = data.id;
+    }
+    if (persist()) {
+      dirty = false;
+      $("btnDelete").classList.remove("hidden");
+      $("editState").textContent = "Saved";
+      toast("Saved");
+      scheduleSync();
+      return true;
+    }
+    return false;
+  }
+  $("fStatus").addEventListener("change", function () { dirty = true; });
+  ["fDate", "fTopic"].forEach(function (id) {
+    $(id).addEventListener("input", function () { dirty = true; });
+  });
+  LIMITS.forEach(function (L) {
+    $("f" + L).addEventListener("input", function () { dirty = true; updateCount(L); });
+  });
+  $("btnBack").addEventListener("click", function () { goHome(false); });
+  $("btnSave").addEventListener("click", save);
+  $("btnSaveNew").addEventListener("click", function () { if (save()) openEditor(null); });
+  $("btnDelete").addEventListener("click", function () {
+    if (!currentId || !confirm("Delete this entry permanently?")) return;
+    var i = entries.findIndex(function (x) { return x.id === currentId; });
+    // Keep a small "deleted" marker so the deletion also reaches your other devices
+    if (i !== -1) entries[i] = { id: currentId, deleted: true, updated: Date.now() };
+    persist(); toast("Deleted"); scheduleSync(); goHome(true);
+  });
+  document.addEventListener("keydown", function (ev) {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s" && currentView() === "editor") {
+      ev.preventDefault(); save();
+    }
+  });
+  window.addEventListener("beforeunload", function (ev) {
+    if (dirty) { ev.preventDefault(); ev.returnValue = ""; }
+  });
+
+  /* ---------- Merge (shared by import and sync) ---------- */
+  // For each entry, the most recently changed version wins.
+  function merge(a, b) {
+    var m = {};
+    a.concat(b).forEach(function (e) {
+      if (!e || !e.id) return;
+      var c = m[e.id];
+      if (!c || (e.updated || 0) > (c.updated || 0)) m[e.id] = e;
+    });
+    return Object.keys(m).sort().map(function (k) { return m[k]; });
+  }
+
+  /* ---------- GitHub sync ---------- */
+  function getCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY)) || null; } catch (e) { return null; } }
+  function setCfg(c) { if (c) localStorage.setItem(CFG_KEY, JSON.stringify(c)); else localStorage.removeItem(CFG_KEY); }
+
+  function b64encode(str) {
+    var bytes = new TextEncoder().encode(str), bin = "";
+    for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  function b64decode(b64) {
+    var bin = atob(String(b64).replace(/\s/g, "")), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  function gh(cfg, path, method, body) {
+    var headers = { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28" };
+    if (body) headers["Content-Type"] = "application/json";
+    return fetch("https://api.github.com/repos/" + encodeURIComponent(cfg.owner) + "/" + encodeURIComponent(cfg.repo) + path,
+      { method: method || "GET", headers: headers, cache: "no-store", body: body ? JSON.stringify(body) : undefined });
+  }
+  function httpError(res) {
+    var msg = "GitHub error " + res.status;
+    if (res.status === 401) msg = "The token is invalid or has expired.";
+    else if (res.status === 403) msg = "The token does not have permission. It needs Contents: Read and write on the data repository.";
+    else if (res.status === 404) msg = "Repository not found. Check the username, repository name, and that the token has access to it.";
+    var err = new Error(msg); err.status = res.status; return err;
+  }
+  async function readRemote(cfg) {
+    var res = await gh(cfg, "/contents/" + FILE);
+    if (res.status === 404) {
+      // File not created yet is fine, as long as the repository itself is reachable
+      var repo = await gh(cfg, "");
+      if (!repo.ok) throw httpError(repo);
+      return { list: [], sha: null };
+    }
+    if (!res.ok) throw httpError(res);
+    var j = await res.json(), text;
+    if (j.content) text = b64decode(j.content);
+    else {
+      var blob = await gh(cfg, "/git/blobs/" + j.sha);   // files over 1 MB
+      if (!blob.ok) throw httpError(blob);
+      text = b64decode((await blob.json()).content);
+    }
+    var list;
+    try { list = JSON.parse(text || "[]"); } catch (e) { list = null; }
+    if (!Array.isArray(list)) throw new Error(FILE + " in the repository is not valid. Fix or delete it on GitHub.");
+    return { list: list, sha: j.sha };
+  }
+
+  var syncing = false, syncAgain = false, syncTimer = null;
+  function setSyncState(text, cls) {
+    $("syncText").textContent = text;
+    $("syncbar").className = "syncbar" + (cls ? " " + cls : "");
+  }
+  function showIdleState() {
+    if (!getCfg()) { setSyncState("Sync is off.", ""); $("btnSyncNow").classList.add("hidden"); return; }
+    $("btnSyncNow").classList.remove("hidden");
+    var last = +localStorage.getItem(LAST_KEY) || 0;
+    if (!navigator.onLine) setSyncState("Offline. Changes will sync when you are back online.", "warn");
+    else setSyncState(last ? "Synced " + fmtTime(last) : "Not synced yet", last ? "ok" : "");
+  }
+  function scheduleSync() {
+    if (!getCfg()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () { sync(false); }, 1500);
+  }
+  async function sync(manual) {
+    var cfg = getCfg();
+    if (!cfg) { if (manual) openSettings(); return false; }
+    if (!navigator.onLine) { showIdleState(); return false; }
+    if (syncing) { syncAgain = true; return false; }
+    syncing = true;
+    setSyncState("Syncing...", "");
+    try {
+      for (var attempt = 0; attempt < 3; attempt++) {
+        var remote = await readRemote(cfg);
+        // Merge right after reading so nothing saved in the meantime is lost
+        entries = merge(entries, remote.list);
+        persist();
+        refreshAfterSync();
+        var out = JSON.stringify(entries, null, 1);
+        if (out === JSON.stringify(merge([], remote.list), null, 1)) break;   // already identical
+        var body = { message: "Update entries (" + new Date().toISOString() + ")", content: b64encode(out) };
+        if (remote.sha) body.sha = remote.sha;
+        var w = await gh(cfg, "/contents/" + FILE, "PUT", body);
+        if (w.ok) break;
+        if ((w.status === 409 || w.status === 422) && attempt < 2) continue;   // another device wrote first: retry
+        throw httpError(w);
+      }
+      localStorage.setItem(LAST_KEY, String(Date.now()));
+      showIdleState();
+      if (manual) toast("Synced");
+      return true;
+    } catch (err) {
+      setSyncState("Sync failed: " + (err && err.message ? err.message : "network error"), "bad");
+      if (manual) toast("Sync failed");
+      return false;
+    } finally {
+      syncing = false;
+      if (syncAgain) { syncAgain = false; sync(false); }
+    }
+  }
+  function refreshAfterSync() {
+    if (currentView() === "home") renderList();
+  }
+
+  $("btnSyncNow").addEventListener("click", function () { sync(true); });
+  window.addEventListener("online", function () { sync(false); });
+  window.addEventListener("offline", showIdleState);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") sync(false);
+  });
+
+  /* ---------- Sync settings ---------- */
+  function openSettings() {
+    var cfg = getCfg();
+    $("sOwner").value = cfg ? cfg.owner : "";
+    $("sRepo").value = cfg ? cfg.repo : "word-notebook-data";
+    $("sToken").value = cfg ? cfg.token : "";
+    $("btnDisconnect").classList.toggle("hidden", !cfg);
+    $("settingsMsg").textContent = ""; $("settingsMsg").className = "msg";
+    showView("settings");
+  }
+  $("btnSyncSettings").addEventListener("click", openSettings);
+  $("btnSettingsBack").addEventListener("click", function () { goHome(true); });
+  $("btnConnect").addEventListener("click", async function () {
+    var cfg = { owner: $("sOwner").value.trim(), repo: $("sRepo").value.trim(), token: $("sToken").value.trim() };
+    var msg = $("settingsMsg");
+    if (!cfg.owner || !cfg.repo || !cfg.token) { msg.className = "msg bad"; msg.textContent = "Please fill in all three fields."; return; }
+    if (!navigator.onLine) { msg.className = "msg bad"; msg.textContent = "You are offline. Connect to the internet first."; return; }
+    this.disabled = true; msg.className = "msg"; msg.textContent = "Checking...";
+    try {
+      await readRemote(cfg);          // test the connection before saving
+      setCfg(cfg);
+      var ok = await sync(false);
+      if (!ok) throw new Error($("syncText").textContent);
+      msg.className = "msg ok"; msg.textContent = "Connected. " + visible().length + " entries are in sync.";
+      $("btnDisconnect").classList.remove("hidden");
+    } catch (err) {
+      msg.className = "msg bad"; msg.textContent = err.message || "Could not connect.";
+    } finally { this.disabled = false; }
+  });
+  $("btnDisconnect").addEventListener("click", function () {
+    if (!confirm("Turn off sync on this device? Your entries stay on this device and on GitHub.")) return;
+    setCfg(null); localStorage.removeItem(LAST_KEY);
+    toast("Sync turned off"); goHome(true); showIdleState();
+  });
+
+  /* ---------- Export / import ---------- */
+  function download(content, type, filename) {
+    var blob = new Blob([content], { type: type });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  $("btnExport").addEventListener("click", function () {
+    download(JSON.stringify(entries, null, 2), "application/json", "word-notebook-backup-" + today() + ".json");
+  });
+  $("btnExcel").addEventListener("click", function () {
+    var list = visible();
+    if (!list.length) { toast("No entries to export"); return; }
+    function cell(v) {
+      var s = String(v == null ? "" : v);
+      if (/^[=+\-@]/.test(s)) s = "\t" + s;   // stop Excel reading text as a formula
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    var rows = [["Date", "Topic", "100 words", "50 words", "25 words", "Status"]];
+    list.sort(function (a, b) {
+      return (a.date || "").localeCompare(b.date || "") || (a.created || 0) - (b.created || 0);
+    }).forEach(function (e) {
+      rows.push([e.date, e.topic, e.t100, e.t50, e.t25, STATUS[statusOf(e)]]);
+    });
+    var csv = rows.map(function (r) { return r.map(cell).join(","); }).join("\r\n");
+    download("﻿" + csv, "text/csv;charset=utf-8", "word-notebook-" + today() + ".csv");
+  });
+  $("btnImport").addEventListener("click", function () { $("fileImport").click(); });
+  $("fileImport").addEventListener("change", function () {
+    var f = this.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var incoming = JSON.parse(r.result);
+        if (!Array.isArray(incoming)) throw 0;
+        var before = JSON.stringify(entries);
+        var countBefore = visible().length;
+        entries = merge(entries, incoming);
+        persist(); renderList();
+        var changed = before !== JSON.stringify(entries);
+        toast(changed ? "Imported. " + visible().length + " entries (was " + countBefore + ")" : "Nothing new to import");
+        if (changed) scheduleSync();
+      } catch (e) { alert("This file is not a valid Word Notebook backup."); }
+    };
+    r.readAsText(f);
+    this.value = "";
+  });
+
+  /* ---------- Start ---------- */
+  renderList();
+  showIdleState();
+  sync(false);
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  }
+})();
+</script>
+</body>
+</html>
