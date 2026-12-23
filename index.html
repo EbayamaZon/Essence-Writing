@@ -48,6 +48,13 @@
   .item .date { font-size: 13px; color: var(--muted); }
   .item .topic { font-weight: 600; margin-top: 2px; word-break: break-word; }
   .item .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .month { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font-weight: 600; padding: 12px 14px; }
+  .month:active { transform: none; }
+  .month .arrow { flex: none; width: 0; height: 0; border-left: 6px solid var(--muted);
+                  border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform .15s; }
+  .month[aria-expanded="true"] .arrow { transform: rotate(90deg); }
+  .month .num { color: var(--muted); font-weight: 400; }
+  .posts { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 8px 16px; }
   .badge { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
   .badge.draft { background: rgba(245,158,11,.18); color: #b45309; }
   .badge.final { background: rgba(22,163,74,.18); color: #15803d; }
@@ -222,6 +229,16 @@
     var d = new Date(+p[0], +p[1] - 1, +p[2]);
     return d.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
   }
+  // "2026-12-23" gives "2026-12"; entries without a usable date share the key "none"
+  function monthKey(iso) {
+    var m = /^\d{4}-(0[1-9]|1[0-2])/.exec(iso || "");
+    return m ? m[0] : "none";
+  }
+  function fmtMonth(key) {
+    if (key === "none") return "No date";
+    var p = key.split("-");
+    return new Date(+p[0], +p[1] - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  }
   function fmtTime(ms) {
     var d = new Date(ms), now = new Date();
     var t = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -245,6 +262,15 @@
   }
 
   /* ---------- Home ---------- */
+  // Months start collapsed. Opened months are remembered only while the app is running.
+  // During a search, matching months start open, so closed ones are tracked separately.
+  var openMonths = {}, closedInSearch = {};
+  function itemHtml(e) {
+    return '<div class="item" data-id="' + esc(e.id) + '">' +
+      '<div class="row"><div class="date">' + esc(fmtDate(e.date)) + "</div>" +
+      '<span class="badge ' + statusOf(e) + '">' + STATUS[statusOf(e)] + "</span></div>" +
+      '<div class="topic">' + (e.topic ? esc(e.topic) : "<em>(no topic)</em>") + "</div></div>";
+  }
   function renderList() {
     var q = $("search").value.trim().toLowerCase();
     var all = visible();
@@ -258,18 +284,34 @@
       $("list").innerHTML = '<div class="empty">' + (all.length ? "No matching entries." : "No entries yet. Tap \"+ New entry\" to start.") + "</div>";
       return;
     }
-    $("list").innerHTML = list.map(function (e) {
-      return '<div class="item" data-id="' + esc(e.id) + '">' +
-        '<div class="row"><div class="date">' + esc(fmtDate(e.date)) + "</div>" +
-        '<span class="badge ' + statusOf(e) + '">' + STATUS[statusOf(e)] + "</span></div>" +
-        '<div class="topic">' + (e.topic ? esc(e.topic) : "<em>(no topic)</em>") + "</div></div>";
+    var groups = {};
+    list.forEach(function (e) {
+      var k = monthKey(e.date);
+      (groups[k] = groups[k] || []).push(e);
+    });
+    var keys = Object.keys(groups).filter(function (k) { return k !== "none"; }).sort().reverse();
+    if (groups.none) keys.push("none");
+    $("list").innerHTML = keys.map(function (k) {
+      var open = q ? !closedInSearch[k] : !!openMonths[k];
+      return '<div><button type="button" class="month" data-month="' + k + '" aria-expanded="' + open + '">' +
+        '<span class="arrow"></span><span>' + esc(fmtMonth(k)) + ' <span class="num">(' + groups[k].length + ")</span></span></button>" +
+        '<div class="posts' + (open ? "" : " hidden") + '">' + groups[k].map(itemHtml).join("") + "</div></div>";
     }).join("");
   }
   $("list").addEventListener("click", function (ev) {
+    var head = ev.target.closest(".month");
+    if (head) {
+      var k = head.getAttribute("data-month");
+      var open = head.getAttribute("aria-expanded") !== "true";
+      if ($("search").value.trim()) closedInSearch[k] = !open; else openMonths[k] = open;
+      head.setAttribute("aria-expanded", String(open));
+      head.nextElementSibling.classList.toggle("hidden", !open);
+      return;
+    }
     var item = ev.target.closest(".item");
     if (item) openEditor(item.getAttribute("data-id"));
   });
-  $("search").addEventListener("input", renderList);
+  $("search").addEventListener("input", function () { closedInSearch = {}; renderList(); });
   $("btnNew").addEventListener("click", function () { openEditor(null); });
 
   /* ---------- Editor ---------- */
